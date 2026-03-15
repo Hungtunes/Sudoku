@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku Pro - Single File</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Nunito', sans-serif;
+            user-select: none;
+            background-color: #f8fafc;
+        }
+
+        /* Tùy chỉnh viền bảng Sudoku */
+        #board {
+            border: 3px solid #1e293b;
+        }
+
+        .cell {
+            border: 1px solid #cbd5e1;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.1s ease;
+        }
+
+        .cell.right-border { border-right: 2px solid #1e293b; }
+        .cell.bottom-border { border-bottom: 2px solid #1e293b; }
+
+        .cell.selected { background-color: #bfdbfe !important; }
+        .cell.highlight { background-color: #f1f5f9; }
+        .cell.given { color: #0f172a; font-weight: 800; background-color: #e2e8f0; cursor: not-allowed; }
+        .cell.user-input { color: #2563eb; font-weight: 700; }
+        .cell.error { color: #ef4444; background-color: #fee2e2; }
+
+        /* Ghi chú nháp (Pencil notes) */
+        .notes {
+            position: absolute;
+            top: 2px;
+            left: 3px;
+            font-size: 0.65rem;
+            color: #64748b;
+            letter-spacing: 1px;
+            line-height: 1;
+            pointer-events: none;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            width: calc(100% - 6px);
+        }
+
+        .main-num {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            width: 100%;
+            font-size: 1.5rem;
+        }
+
+        /* Ẩn scrollbar */
+        ::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen text-slate-800">
+
+    <div id="start-screen" class="w-full max-w-md p-6 bg-white rounded-2xl shadow-xl text-center">
+        <h1 class="text-4xl font-extrabold text-blue-600 mb-2"><i class="fa-solid fa-border-all"></i> SUDOKU</h1>
+        <p class="text-slate-500 mb-6">Trí tuệ & Thử thách</p>
+        
+        <div class="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
+            <p class="text-lg font-bold text-slate-700">🏆 Kỷ lục cao nhất</p>
+            <p id="high-score-display" class="text-2xl font-black text-amber-500 mt-1">0</p>
+        </div>
+
+        <div class="space-y-3">
+            <h3 class="font-semibold text-slate-700 text-left mb-2">Chọn độ khó:</h3>
+            <button onclick="startGame('easy')" class="w-full py-3 rounded-lg font-bold text-white bg-green-500 hover:bg-green-600 transition shadow-md shadow-green-200">Dễ (15 Phút)</button>
+            <button onclick="startGame('medium')" class="w-full py-3 rounded-lg font-bold text-white bg-blue-500 hover:bg-blue-600 transition shadow-md shadow-blue-200">Trung bình (20 Phút)</button>
+            <button onclick="startGame('hard')" class="w-full py-3 rounded-lg font-bold text-white bg-red-500 hover:bg-red-600 transition shadow-md shadow-red-200">Khó (30 Phút)</button>
+        </div>
+    </div>
+
+    <div id="game-screen" class="hidden w-full max-w-md p-4 bg-white rounded-2xl shadow-xl flex-col">
+        <div class="flex justify-between items-center mb-4">
+            <button onclick="endGame()" class="text-slate-400 hover:text-slate-700 text-xl"><i class="fa-solid fa-chevron-left"></i></button>
+            <div class="text-center">
+                <h2 class="text-xl font-bold uppercase" id="difficulty-label">SUDOKU</h2>
+                <div class="text-sm font-semibold text-slate-500">
+                    <i class="fa-regular fa-clock"></i> <span id="timer" class="text-red-500">00:00</span>
+                </div>
+            </div>
+            <div class="text-right text-sm font-bold">
+                <div class="text-blue-600">Điểm: <span id="score">0</span></div>
+                <div class="text-red-500">Lỗi: <span id="mistakes">0</span>/3</div>
+            </div>
+        </div>
+
+        <div id="board" class="grid grid-cols-9 aspect-square mb-4 bg-white"></div>
+
+        <div class="flex justify-between gap-2 mb-4">
+            <button id="btn-pen" onclick="setMode('pen')" class="flex-1 py-2 rounded-lg bg-blue-600 text-white font-bold transition shadow"><i class="fa-solid fa-pen"></i> Bút</button>
+            <button id="btn-pencil" onclick="setMode('pencil')" class="flex-1 py-2 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 font-bold transition"><i class="fa-solid fa-pencil"></i> Nháp</button>
+            <button onclick="eraseCell()" class="flex-1 py-2 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 font-bold transition"><i class="fa-solid fa-eraser"></i> Tẩy</button>
+            <button onclick="giveHint()" class="flex-1 py-2 rounded-lg bg-amber-100 text-amber-600 hover:bg-amber-200 font-bold transition"><i class="fa-solid fa-lightbulb"></i> Gợi ý</button>
+        </div>
+
+        <div id="numpad" class="grid grid-cols-5 gap-2"></div>
+    </div>
+
+    <div id="modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+        <div class="bg-white p-6 rounded-2xl shadow-2xl text-center max-w-sm w-[90%] transform scale-95 transition-transform">
+            <h2 id="modal-title" class="text-3xl font-black mb-2">Thông báo</h2>
+            <p id="modal-msg" class="text-slate-600 mb-6">Nội dung</p>
+            <p class="text-xl font-bold text-blue-600 mb-6">Điểm của bạn: <span id="modal-score">0</span></p>
+            <button onclick="closeModal()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-md">Về màn hình chính</button>
+        </div>
+    </div>
+
+    <script>
+        /* --- BIẾN TOÀN CỤC --- */
+        let solution = [];
+        let puzzle = [];
+        let currentBoard = [];
+        let selectedCell = null;
+        let currentMode = 'pen'; 
+        let mistakes = 0;
+        let score = 0;
+        let timerInterval;
+        let timeLeft = 0;
+        let emptyCells = 0;
+        
+        // Khởi tạo High Score từ localStorage
+        let highScore = localStorage.getItem('sudokuHighScore') || 0;
+        document.getElementById('high-score-display').textContent = highScore;
+
+        // Cấu hình độ khó
+        const DIFFICULTIES = {
+            easy: { blanks: 35, time: 15 * 60, label: 'Dễ' },
+            medium: { blanks: 45, time: 20 * 60, label: 'Trung Bình' },
+            hard: { blanks: 55, time: 30 * 60, label: 'Khó' }
+        };
+
+        /* --- LOGIC TRÒ CHƠI --- */
+        function startGame(difficulty) {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('game-screen').classList.add('flex');
+            
+            // Đặt lại biến
+            mistakes = 0;
+            score = 0;
+            currentMode = 'pen';
+            updateUI();
+            
+            // Cài đặt độ khó
+            const config = DIFFICULTIES[difficulty];
+            document.getElementById('difficulty-label').textContent = config.label;
+            timeLeft = config.time;
+            emptyCells = config.blanks;
+            
+            startTimer();
+            generateSudoku(config.blanks);
+            initBoard();
+            initNumpad();
+            setMode('pen');
+        }
+
+        function endGame() {
+            clearInterval(timerInterval);
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('flex');
+            document.getElementById('start-screen').classList.remove('hidden');
+            document.getElementById('high-score-display').textContent = highScore;
+        }
+
+        function showModal(title, msg, isWin) {
+            clearInterval(timerInterval);
+            
+            if (isWin) {
+                // Thưởng điểm thời gian dư (1 điểm/giây)
+                score += timeLeft; 
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem('sudokuHighScore', highScore);
+                    msg += " 🎉 Kỷ lục mới!";
+                }
+            }
+
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-title').className = isWin ? "text-3xl font-black mb-2 text-green-500" : "text-3xl font-black mb-2 text-red-500";
+            document.getElementById('modal-msg').textContent = msg;
+            document.getElementById('modal-score').textContent = score;
+            
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+            endGame();
+        }
+
+        /* --- TIMER & UI --- */
+        function startTimer() {
+            clearInterval(timerInterval);
+            updateTimerDisplay();
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+                if (timeLeft <= 0) {
+                    showModal('Hết giờ!', 'Bạn đã không kịp hoàn thành thử thách.', false);
+                }
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            const s = (timeLeft % 60).toString().padStart(2, '0');
+            const timerEl = document.getElementById('timer');
+            timerEl.textContent = `${m}:${s}`;
+            
+            // Đổi màu đỏ khi dưới 1 phút
+            if(timeLeft < 60) timerEl.classList.add('text-red-600', 'font-black');
+            else timerEl.classList.remove('text-red-600', 'font-black');
+        }
+
+        function updateUI() {
+            document.getElementById('mistakes').textContent = mistakes;
+            document.getElementById('score').textContent = score;
+        }
+
+        /* --- XÂY DỰNG GIAO DIỆN BÀN CỜ --- */
+        function initBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            selectedCell = null;
+
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell flex flex-col items-center justify-center';
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    
+                    if (c === 2 || c === 5) cell.classList.add('right-border');
+                    if (r === 2 || r === 5) cell.classList.add('bottom-border');
+
+                    const val = currentBoard[r][c];
+                    
+                    const notes = document.createElement('div');
+                    notes.className = 'notes';
+                    cell.appendChild(notes);
+                    
+                    const mainNum = document.createElement('div');
+                    mainNum.className = 'main-num';
+                    cell.appendChild(mainNum);
+
+                    if (val !== 0) {
+                        mainNum.textContent = val;
+                        cell.classList.add('given');
+                    }
+
+                    cell.addEventListener('click', () => selectCell(cell));
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function initNumpad() {
+            const numpad = document.getElementById('numpad');
+            numpad.innerHTML = '';
+            for (let i = 1; i <= 9; i++) {
+                const btn = document.createElement('button');
+                btn.textContent = i;
+                btn.className = 'bg-white border-2 border-slate-200 text-slate-700 text-xl font-bold py-3 rounded-xl hover:bg-blue-50 hover:border-blue-300 transition shadow-sm';
+                btn.onclick = () => inputNumber(i);
+                numpad.appendChild(btn);
+            }
+            // Nút xóa (Clear) tích hợp vào numpad
+            const clearBtn = document.createElement('button');
+            clearBtn.innerHTML = '<i class="fa-solid fa-delete-left"></i>';
+            clearBtn.className = 'bg-red-50 border-2 border-red-200 text-red-500 text-xl py-3 rounded-xl hover:bg-red-100 transition shadow-sm';
+            clearBtn.onclick = eraseCell;
+            numpad.appendChild(clearBtn);
+        }
+
+        function selectCell(cell) {
+            if (cell.classList.contains('given')) return;
+
+            document.querySelectorAll('.cell').forEach(c => c.classList.remove('selected', 'highlight'));
+            
+            selectedCell = cell;
+            selectedCell.classList.add('selected');
+
+            const r = cell.dataset.r;
+            const c = cell.dataset.c;
+            
+            document.querySelectorAll('.cell').forEach(cEl => {
+                if (cEl.dataset.r === r || cEl.dataset.c === c || 
+                    (Math.floor(cEl.dataset.r/3) === Math.floor(r/3) && Math.floor(cEl.dataset.c/3) === Math.floor(c/3))) {
+                    if(cEl !== cell) cEl.classList.add('highlight');
+                }
+            });
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            const penBtn = document.getElementById('btn-pen');
+            const pencilBtn = document.getElementById('btn-pencil');
+            
+            if(mode === 'pen') {
+                penBtn.className = 'flex-1 py-2 rounded-lg bg-blue-600 text-white font-bold transition shadow';
+                pencilBtn.className = 'flex-1 py-2 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 font-bold transition';
+            } else {
+                pencilBtn.className = 'flex-1 py-2 rounded-lg bg-blue-600 text-white font-bold transition shadow';
+                penBtn.className = 'flex-1 py-2 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 font-bold transition';
+            }
+        }
+
+        /* --- XỬ LÝ NHẬP LIỆU --- */
+        function inputNumber(num) {
+            if (!selectedCell || selectedCell.classList.contains('given')) return;
+
+            const r = parseInt(selectedCell.dataset.r);
+            const c = parseInt(selectedCell.dataset.c);
+            const mainNumEl = selectedCell.querySelector('.main-num');
+            const notesEl = selectedCell.querySelector('.notes');
+
+            if (currentMode === 'pen') {
+                if (solution[r][c] == num) {
+                    // Điền đúng
+                    if(mainNumEl.textContent === '') {
+                        score += 10; // Cầm chắc 10 điểm
+                        emptyCells--;
+                    }
+                    mainNumEl.textContent = num;
+                    currentBoard[r][c] = num;
+                    selectedCell.classList.add('user-input');
+                    selectedCell.classList.remove('error');
+                    notesEl.textContent = ''; 
+                    updateUI();
+                    
+                    if (emptyCells === 0) {
+                        showModal('Tuyệt vời!', 'Bạn đã giải mã thành công Sudoku!', true);
+                    }
+                } else {
+                    // Điền sai
+                    mainNumEl.textContent = num;
+                    selectedCell.classList.add('error');
+                    mistakes++;
+                    score = Math.max(0, score - 20); // Phạt 20 điểm
+                    updateUI();
+                    
+                    setTimeout(() => {
+                        if (selectedCell.classList.contains('error')) {
+                            mainNumEl.textContent = '';
+                            selectedCell.classList.remove('error');
+                        }
+                    }, 800);
+
+                    if (mistakes >= 3) {
+                        showModal('Thất bại!', 'Bạn đã mắc quá 3 lỗi.', false);
+                    }
+                }
+            } else if (currentMode === 'pencil') {
+                if (selectedCell.classList.contains('user-input')) return;
+                
+                let currentNotes = notesEl.textContent;
+                let numStr = num.toString();
+                
+                if (currentNotes.includes(numStr)) {
+                    notesEl.textContent = currentNotes.replace(numStr, '').split('').sort().join(' ');
+                } else {
+                    notesEl.textContent = (currentNotes + numStr).split('').sort().join(' ');
+                }
+            }
+        }
+
+        function eraseCell() {
+            if (!selectedCell || selectedCell.classList.contains('given')) return;
+            selectedCell.querySelector('.main-num').textContent = '';
+            selectedCell.querySelector('.notes').textContent = '';
+            selectedCell.classList.remove('user-input', 'error');
+            // Nếu xóa ô đang có đáp án đúng, phải tăng lại emptyCells và trừ điểm
+            const r = parseInt(selectedCell.dataset.r);
+            const c = parseInt(selectedCell.dataset.c);
+            if (currentBoard[r][c] !== 0) {
+                currentBoard[r][c] = 0;
+                emptyCells++;
+                score = Math.max(0, score - 10);
+                updateUI();
+            }
+        }
+
+        function giveHint() {
+            if (!selectedCell || selectedCell.classList.contains('given') || selectedCell.classList.contains('user-input')) return;
+            
+            score = Math.max(0, score - 30); // Phạt 30 điểm khi dùng gợi ý
+            updateUI();
+
+            const r = selectedCell.dataset.r;
+            const c = selectedCell.dataset.c;
+            const correctAns = solution[r][c];
+            
+            selectedCell.querySelector('.main-num').textContent = correctAns;
+            selectedCell.querySelector('.notes').textContent = ''; 
+            selectedCell.classList.add('user-input');
+            selectedCell.classList.remove('error');
+            currentBoard[r][c] = correctAns;
+            emptyCells--;
+
+            if (emptyCells === 0) {
+                showModal('Hoàn thành!', 'Bạn đã giải xong nhờ sự trợ giúp.', true);
+            }
+        }
+
+        // Bắt phím cứng
+        document.addEventListener('keydown', (e) => {
+            if (document.getElementById('game-screen').classList.contains('hidden')) return;
+            if (e.key >= '1' && e.key <= '9') inputNumber(parseInt(e.key));
+            else if (e.key === 'Backspace' || e.key === 'Delete') eraseCell();
+        });
+
+        /* --- THUẬT TOÁN SINH SUDOKU TỰ ĐỘNG --- */
+        function generateSudoku(blanks) {
+            solution = Array.from({length: 9}, () => Array(9).fill(0));
+            
+            // 1. Điền 3 khối 3x3 đường chéo (độc lập với nhau)
+            fillDiagonal();
+            // 2. Giải phần còn lại để có bảng đáp án hoàn chỉnh
+            solveSudoku(solution);
+            
+            // 3. Sao chép sang puzzle và currentBoard, sau đó khoét lỗ
+            puzzle = solution.map(row => [...row]);
+            removeKDigits(puzzle, blanks);
+            currentBoard = puzzle.map(row => [...row]);
+        }
+
+        function fillDiagonal() {
+            for (let i = 0; i < 9; i = i + 3) fillBox(i, i);
+        }
+
+        function fillBox(rowStart, colStart) {
+            let num;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    do { num = Math.floor(Math.random() * 9) + 1; } 
+                    while (!isSafeInBox(rowStart, colStart, num));
+                    solution[rowStart + i][colStart + j] = num;
+                }
+            }
+        }
+
+        function isSafeInBox(rowStart, colStart, num) {
+            for (let i = 0; i < 3; i++)
+                for (let j = 0; j < 3; j++)
+                    if (solution[rowStart + i][colStart + j] === num) return false;
+            return true;
+        }
+
+        function isSafe(board, r, c, num) {
+            for (let x = 0; x < 9; x++) {
+                if (board[r][x] === num || board[x][c] === num) return false;
+            }
+            let startRow = r - r % 3, startCol = c - c % 3;
+            for (let i = 0; i < 3; i++)
+                for (let j = 0; j < 3; j++)
+                    if (board[i + startRow][j + startCol] === num) return false;
+            return true;
+        }
+
+        function solveSudoku(board) {
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    if (board[r][c] === 0) {
+                        for (let num = 1; num <= 9; num++) {
+                            if (isSafe(board, r, c, num)) {
+                                board[r][c] = num;
+                                if (solveSudoku(board)) return true;
+                                board[r][c] = 0;
+                            }
+                        }
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function removeKDigits(board, K) {
+            let count = K;
+            while (count !== 0) {
+                let cellId = Math.floor(Math.random() * 81);
+                let r = Math.floor(cellId / 9);
+                let c = cellId % 9;
+                if (board[r][c] !== 0) {
+                    board[r][c] = 0;
+                    count--;
+                }
+            }
+        }
+    </script>
+</body>
+</html>
